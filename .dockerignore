@@ -1,0 +1,10 @@
+.venv
+.git
+__pycache__
+data/raw
+.python-version
+uv.lock
+demo_recommendation.py
+debug_librosa.py
+Dockerfile
+.dockerignore
