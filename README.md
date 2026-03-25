@@ -7,101 +7,188 @@ sdk: docker
 pinned: false
 ---
 
-# 🎵 Music Recommendation API
+# 🎵 Songs Red — Music Recommendation System
 
-An AI-powered music recommendation API that uses **MFCC audio features** and **FAISS similarity search** to deliver real-time song recommendations — deployed as a Docker container on Hugging Face Spaces.
+An end-to-end music recommendation system combining a **Python feature-extraction backend**, a **Flask REST API** deployed on Hugging Face Spaces, and a **Flutter mobile app** with on-device similarity search and audio playback.
 
-## 🚀 Live API
+---
+
+## 🏗️ Architecture
+
+```
+data/raw/<Genre>/<song>.mp3
+        │
+        ▼
+  Librosa MFCC Extraction (13 coefficients)
+        │
+        ▼
+data/processed/features.json   ──►  assets/features.json  (Flutter asset)
+        │                                    │
+        ▼                                    ▼
+  Flask API (FAISS)               RecommenderService (Euclidean Distance)
+  Hugging Face Spaces              Flutter App (on-device)
+```
+
+---
+
+## 📱 Flutter App (`lib/`)
+
+### Features
+- **Dark UI** — deep blue/black gradient, glassmorphic bottom sheet
+- **Grid of all songs** from `features.json` — tap to open recommendations
+- **On-device recommender** — Euclidean distance over 13-dim MFCC vectors
+- **Audio playback** — plays directly from `data/raw/<Genre>/` via `audioplayers`
+- **Play/Pause toggle** — animated button in the bottom sheet; rec items highlight when active
+
+### Key Files
+
+| File | Role |
+|------|------|
+| `lib/main.dart` | UI — `HomeScreen`, `_SongTile`, `_RecsSheet`, `AudioPlayer` |
+| `lib/recommender_service.dart` | Loads `features.json`, Euclidean distance, `getRecs()` |
+| `pubspec.yaml` | Dependencies: `audioplayers`, `path_provider`, `glassmorphism` |
+| `assets/features.json` | Pre-computed MFCC feature vectors (copy of `data/processed/`) |
+
+### How Recommendations Work
+
+```
+getRecs("Blues-TRCRAIR128F935713E.mp3")
+  → compute sqrt(Σ(v1[i] - v2[i])²) for all other songs
+  → sort by distance ascending
+  → return top 5 keys
+```
+
+### Run the Flutter App
+
+```bash
+flutter pub get
+flutter run
+```
+
+> Songs are read directly from `data/raw/<Genre>/` — no bundling needed.
+
+---
+
+## 🚀 REST API (Hugging Face Spaces)
 
 **Base URL:**
 ```
 https://moeenuddin01-music-recommender-api.hf.space
 ```
 
-## 📡 Endpoints
+### Endpoints
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `GET` | `/` | Welcome page & endpoint docs |
+| `GET` | `/` | Welcome & docs |
 | `GET` | `/health` | Health check |
-| `GET` | `/recommend/<song_name>` | Get top 5 song recommendations |
+| `GET` | `/recommend/<song_name>` | Top 5 recommendations |
 
-### Get Recommendations
+### Example
 
-```
-GET /recommend/<song_name>
-```
-
-**Example Request:**
-```
-GET https://moeenuddin01-music-recommender-api.hf.space/recommend/Shape%20of%20You
+```bash
+GET /recommend/Blues-TRCRAIR128F935713E.mp3
 ```
 
-**Example Response:**
 ```json
 {
   "status": "success",
-  "seed_song": "Shape of You",
+  "seed_song": "Blues-TRCRAIR128F935713E.mp3",
   "recommendations": [
-    { "song": "Song Title 1", "distance": 0.12 },
-    { "song": "Song Title 2", "distance": 0.34 }
+    { "song": "Blues-TRUEUUK128F92FD462.mp3", "distance": 12.4 },
+    { "song": "Blues-TRLUIBE128F4235949.mp3", "distance": 15.1 }
   ]
 }
 ```
 
-## 📱 Flutter Integration
-
-Add the `http` package to `pubspec.yaml`, then use the following snippet:
-
-```dart
-import 'dart:convert';
-import 'package:http/http.dart' as http;
-
-Future<List> getSongRecommendations(String songName) async {
-  final url = Uri.parse(
-    'https://moeenuddin01-music-recommender-api.hf.space/recommend/${Uri.encodeComponent(songName)}',
-  );
-  final response = await http.get(url);
-  if (response.statusCode == 200) {
-    final data = json.decode(response.body);
-    return data['recommendations'];
-  }
-  throw Exception('Failed to fetch recommendations');
-}
-```
-
-## 🏗️ Tech Stack
-
-| Layer | Technology |
-|-------|------------|
-| Feature Extraction | Librosa (MFCC) |
-| Similarity Search | FAISS |
-| API Framework | Flask |
-| Deployment | Docker on Hugging Face Spaces |
+---
 
 ## 📁 Project Structure
 
 ```
 songs_red/
-├── main.py                  # Flask API server
-├── Dockerfile               # Container build instructions
-├── requirements.txt         # Python dependencies
+├── lib/
+│   ├── main.dart                  # Flutter UI + AudioPlayer
+│   └── recommender_service.dart  # On-device MFCC recommender
+├── assets/
+│   ├── features.json              # MFCC vectors for Flutter
+│   └── music/                     # (placeholder dir)
+├── pubspec.yaml                   # Flutter dependencies
+├── main.py                        # Flask API server
+├── Dockerfile                     # HF Spaces container
+├── requirements.txt               # Python dependencies
 ├── src/
-│   ├── recommender.py       # FAISS-based recommendation engine
+│   ├── recommender.py             # FAISS search engine
 │   └── pipelines/
-│       └── extract_features.py  # MFCC feature extraction
+│       └── extract_features.py    # Librosa MFCC extraction
 └── data/
+    ├── raw/<Genre>/               # Original MP3s (15 genres)
     └── processed/
-        └── features.json    # Pre-computed song features
+        └── features.json          # Pre-computed feature vectors
 ```
 
-## ⚙️ Running Locally
+---
+
+## ⚙️ Backend Setup (Local)
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 python main.py
+# → http://localhost:7860
 ```
 
-The API will be available at `http://localhost:7860`.
+---
+
+## 🎵 Generating `features.json` (Required First Step)
+
+The `features.json` file holds the pre-computed MFCC vectors for every song. It is **not tracked by git** — you must generate it locally before running the app or API.
+
+### 1. Prepare your MP3 files
+
+Place your songs inside `data/raw/` organised by genre:
+
+```
+data/raw/
+├── Blues/
+│   ├── Blues-TRCRAIR128F935713E.mp3
+│   └── ...
+├── Classical/
+│   └── ...
+└── <Genre>/
+    └── ...
+```
+
+### 2. Run the feature extraction pipeline
+
+```bash
+python -m src.pipelines.extract_features
+```
+
+This scans all MP3s under `data/raw/` recursively, extracts **13 MFCC coefficients** per song using Librosa, and writes the result to:
+
+```
+data/processed/features.json
+```
+
+### 3. Copy to Flutter assets
+
+```bash
+cp data/processed/features.json assets/features.json
+```
+
+The Flutter app reads from `assets/features.json` for on-device recommendations.
+
+---
+
+## 🛠️ Tech Stack
+
+| Layer | Technology |
+|-------|------------|
+| Feature Extraction | Librosa (MFCC, 13 coefficients) |
+| On-device Similarity | Euclidean Distance (Dart) |
+| Cloud Similarity | FAISS |
+| Mobile UI | Flutter 3 — `audioplayers`, `glassmorphism` |
+| API Framework | Flask |
+| Deployment | Docker on Hugging Face Spaces |
